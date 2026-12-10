@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RM Yard Entry</title>
+<meta name="claude:search" content="A phone-first data entry app for a steel plant's raw material yard daily logs: crane unloading, magnet and grapple, dump truck shifting, own equipment, shear machines, consumption, losses and safety. Entries are kept on the phone, sent as a file or text by chat, and merged by a consolidator who copies blocks into the Excel daily performance report. Works like a field logbook with dropdowns.">
+<meta name="theme-color" content="#101418">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: plain field tool, calm and fast, one hand on a phone.
+   IDEA: a yard logbook - pick a log, fill one page, tear it off, hand it in.
+   PICTURE: the working form itself, big touch targets; one yellow slab carries the unsent count.
+   COLOUR and TYPE: white / ink #101418 / warm yellow #ffd84a slab only, slate support; Manrope.
+   LAYOUT: top band, single column content under 640px wide, bottom tab bar. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#eef1f4);--mut:light-dark(#5a6572,#9aa6b2);--line:light-dark(#dfe3e8,#2a323b);--card:light-dark(#f5f7f9,#171e25);--y:#ffd84a;--bad:light-dark(#b3261e,#ff8a80);--ok:light-dark(#1b7a3d,#7ddc9a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px;font-weight:700;cursor:pointer}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}button.y{background:var(--y);color:#101418;border-color:var(--y)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--y);outline-offset:1px}
+.wrap{max-width:640px;margin:0 auto;padding:0 16px}h2{font-size:22px;line-height:1.15;margin:20px 0 6px}.mut{color:var(--mut);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:#101418;color:#fff;padding:14px 16px}
+header .wrap{display:flex;align-items:center;gap:12px;padding:0}
+header h1{font-size:20px;margin:0;font-weight:800;flex:1;line-height:1.1}
+header small{display:block;font-weight:500;color:#aeb8c2;font-size:13px}
+.pill{background:var(--y);color:#101418;border-radius:12px;padding:6px 12px;font-weight:800;text-align:center;line-height:1.1}
+.pill b{display:block;font-size:22px}.pill span{font-size:11px}
+#warn{display:none;background:var(--bad);color:#fff;padding:8px 16px;font-size:14px}
+</style>
+<header><div class="wrap"><h1>RM Yard Entry<small id="who">Set your name in Settings</small></h1><div class="pill"><b id="unsent">0</b><span>not sent</span></div></div></header>
+<div id="warn">This browser is not keeping data. Entries will be lost when the page closes. Send them before closing.</div>
+
+<style>
+.logs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 20px}
+.logs button{min-height:64px;text-align:left;line-height:1.2;padding:10px 12px}
+.logs button small{display:block;font-weight:500;color:var(--mut);font-size:12px}
+form{display:grid;gap:12px;margin:8px 0 16px}
+label{display:grid;gap:4px;font-size:14px;font-weight:700}
+label em{font-style:normal;color:var(--bad)}
+input,select,textarea{min-height:46px;width:100%;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:8px 10px;font-size:16px}
+textarea{min-height:90px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.calc{background:var(--card);border-radius:10px;padding:10px 12px;font-size:14px}
+.msg{border-radius:10px;padding:10px 12px;font-size:14px;font-weight:700;display:none}
+.msg.bad{display:block;background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.msg.ok{display:block;background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>button{flex:1}
+</style>
+<main class="wrap">
+<section id="v-entry">
+  <div id="pick"><h2>Pick a log</h2><p class="mut">Fill one entry at a time. It stays on this phone until you send it.</p><div class="logs" id="logBtns"></div></div>
+  <div id="formBox" hidden>
+    <div class="row" style="align-items:center;margin-top:14px"><button type="button" id="back" style="flex:none">&larr; Logs</button><h2 id="fTitle" style="margin:0;flex:1"></h2></div>
+    <form id="f" novalidate></form>
+  </div>
+</section>
+
+<style>
+.list{display:grid;gap:8px;margin:12px 0}
+.it{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center}
+.it b{font-size:15px}.it .mut{font-size:13px}.it .acts{grid-row:1/3;grid-column:2;display:flex;gap:6px}
+.it .acts button{min-height:40px;padding:0 10px;font-size:14px}
+.tag{display:inline-block;font-size:12px;font-weight:800;border-radius:6px;padding:1px 6px;background:var(--y);color:#101418}
+.tag.s{background:var(--card);color:var(--mut)}
+</style>
+<section id="v-mine" hidden>
+  <h2>My entries</h2>
+  <div class="row"><select id="mineLog" aria-label="Filter by log"></select><select id="mineSent" aria-label="Filter by status"><option value="u">Not sent</option><option value="a">All</option></select></div>
+  <div class="list" id="mineList"></div>
+</section>
+
+<section id="v-send" hidden>
+  <h2>Send to consolidator</h2>
+  <p class="mut">Sends every entry not yet sent. On WhatsApp, attach the file as a <b>Document</b>, or paste the copied text into the chat.</p>
+  <div class="calc" id="sendSum"></div>
+  <label style="flex-direction:row;display:flex;gap:8px;align-items:center;margin:12px 0;font-weight:500"><input type="checkbox" id="inclSent" style="width:22px;min-height:22px"> Include entries already sent (resend)</label>
+  <div class="row" style="flex-direction:column">
+    <button class="y" id="bShare" hidden>Share file (WhatsApp / email)</button>
+    <button class="pri" id="bSave" hidden>Save file to phone</button>
+    <button id="bCopy">Copy as text</button>
+  </div>
+  <div class="msg" id="sendMsg" style="margin-top:12px"></div>
+</section>
+
+<style>
+.sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.sum button{min-height:56px;text-align:left;line-height:1.2}.sum button.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.sum small{display:block;font-weight:500;font-size:12px;color:var(--mut)}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;margin:10px 0}
+table{border-collapse:collapse;font-size:13px;width:max-content;min-width:100%}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}
+th{background:var(--y);color:#101418;font-weight:800}td.n{text-align:right}tr.chg td{background:color-mix(in srgb,var(--bad) 10%,transparent)}
+.blocks{display:grid;gap:8px}.blocks button{text-align:left}
+</style>
+<section id="v-cons" hidden>
+  <h2>Consolidate</h2>
+  <p class="mut">For the person who updates the Excel DPR. Import the files or texts received, then copy each block into the log sheet.</p>
+  <label>Import files<input type="file" id="impFile" multiple accept=".json,.txt,application/json,text/plain"></label>
+  <label>Or paste copied text<textarea id="impText" placeholder="RMYARD1..."></textarea></label>
+  <button class="pri" id="bImp" style="width:100%">Import pasted text</button>
+  <div class="msg" id="impMsg" style="margin-top:10px"></div>
+  <h2>Waiting for transfer to Excel</h2>
+  <div class="sum" id="consSum"></div>
+  <div id="consBox" hidden>
+    <div class="row"><label style="flex-direction:row;display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="showDone" style="width:22px;min-height:22px"> Show rows already transferred</label></div>
+    <div class="scroll"><table id="consTab"></table></div>
+    <p class="mut" id="howPaste"></p>
+    <div class="blocks" id="blocks"></div>
+    <div class="row" style="margin-top:10px"><button class="y" id="bDone">Mark these as transferred</button></div>
+    <div class="msg" id="consMsg" style="margin-top:10px"></div>
+  </div>
+</section>
+
+<section id="v-set" hidden>
+  <h2>Settings</h2>
+  <label>Yard / workbook (sets all the drop-down lists)<select id="sYard"></select></label>
+  <label>Your name (shown on every entry you send)<input id="sName" autocomplete="name"></label>
+  <h2>Drop-down lists</h2>
+  <p class="mut">One item per line. Spelling must match the Excel Input sheet exactly. For equipment and DT lists write <b>ID | Type</b> or <b>DT No. | Own / Hired</b>. The consolidator can share the lists to everyone with the buttons below.</p>
+  <label>List<select id="lName"></select></label>
+  <label>Items<textarea id="lText" rows="10"></textarea></label>
+  <div class="row"><button class="pri" id="lSave">Save list</button><button id="lReset">Restore original</button></div>
+  <div class="row" style="margin-top:10px"><button id="lShare">Copy all lists as text</button></div>
+  <label style="margin-top:10px">Paste lists text received<textarea id="lImpText" placeholder="RMYLIST1..."></textarea></label>
+  <button id="lImp" style="width:100%">Load pasted lists</button>
+  <div class="msg" id="setMsg" style="margin-top:10px"></div>
+</section>
+</main>
+
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom)}
+nav button{border:0;border-radius:0;background:none;min-height:60px;font-size:13px;padding:0 4px;color:var(--mut)}
+nav button.on{color:var(--ink);box-shadow:inset 0 3px 0 var(--y)}
+</style>
+<nav id="nav"><button data-v="entry" class="on">New entry</button><button data-v="mine">My entries</button><button data-v="send">Send</button><button data-v="cons">Consolidate</button><button data-v="set">Settings</button></nav>
+
+<script>
+{
+const YARDS = {"5644": {"label": "Melting-2 Scrap Processing", "m": {"shift": ["A", "B", "C"], "shiftR": ["Day", "Night"], "je": ["JE - Rahim", "JE - Karim", "JE - Hasan", "JE - Sumon"], "entry": ["Unavoidable Loss", "Breakdown", "Planned Maintenance", "Operational Loss", "Idle / No Work", "External Loss"], "loss": ["Hydraulic Leakage", "Engine Problem", "Electrical / Magnet Fault", "Tyre / Track Problem", "Boom / Arm Structural", "Swing / Slew Problem", "Fuel Waiting", "Operator Unavailable", "No DT / Vehicle", "No Material", "Shift Change / Meal", "Rain / Weather", "Power Failure", "Blade Change (Shear)", "Material Jam (Shear)", "PM / Service", "Others"], "fail": ["Mechanical", "Hydraulic", "Electrical", "Structural", "Operational", "External", "N/A"], "status": ["Open", "In Progress", "Waiting for Spares", "Closed"], "craneAct": ["Bucket Trailer Unloading", "Container Unloading"], "safety": ["Near Miss", "First Aid Case", "Minor Injury", "Major Injury (LTI)", "Fatality", "Property / Equipment Damage", "Fire Incident"], "dtOwn": ["Own", "Hired"], "crane": ["Azaan_Crane_1", "Azaan_Crane_3", "Azaan_Crane_7", "Azaan_Crane_8", "Azaan_Crane_9", "Ayesha_Crane_1", "Ayesha_Crane_2", "Ayesha_Crane_3"], "mg": [["Abrar_Magnet_1", "Magnet"], ["Abrar_Magnet_2", "Magnet"], ["Abrar_Magnet_3", "Magnet"], ["Abrar_Magnet_4", "Magnet"], ["ASM3_Magnet_1", "Magnet"], ["ASM3_Magnet_2", "Magnet"], ["ASM3_Magnet_3", "Magnet"], ["ASM3_Magnet_4", "Magnet"], ["ASM3_Magnet_5", "Magnet"], ["ASM3_Magnet_6", "Magnet"], ["ASM3_Magnet_7", "Magnet"], ["ASM3_Magnet_8", "Magnet"], ["ASM3_Magnet_9", "Magnet"], ["Excel_Magnet_1", "Magnet"], ["Excel_Magnet_2", "Magnet"], ["J.M._Magnet_1", "Magnet"], ["J.M._Magnet_2", "Magnet"], ["J.M._Magnet_3", "Magnet"], ["J.M._Magnet_4", "Magnet"], ["Jamal_Magnet_1", "Magnet"], ["Jamal_Magnet_2", "Magnet"], ["Jamal_Magnet_3", "Magnet"], ["Jamal_Magnet_4", "Magnet"], ["Jamal_Magnet_5", "Magnet"], ["Jamal_Magnet_6", "Magnet"], ["Jamal_Magnet_7", "Magnet"], ["Jamal_Magnet_9", "Magnet"], ["Jamal_Magnet_10", "Magnet"], ["Jamal_Magnet_11", "Magnet"], ["Jamal_Magnet_12", "Magnet"], ["L.M.T._Magnet_2", "Magnet"], ["L.M.T._Magnet_3", "Magnet"], ["R.K._Magnet_1", "Magnet"], ["R.K._Magnet_2", "Magnet"], ["R.K._Magnet_3", "Magnet"], ["R.K._Magnet_4", "Magnet"], ["R.K._Magnet_5", "Magnet"], ["R.K._magnet_6", "Magnet"], ["SAM_Magnet_1", "Magnet"], ["SAM_Magnet_2", "Magnet"], ["SAM_Magnet_3", "Magnet"], ["SAM_Magnet_4", "Magnet"], ["TNI_Magnet_1", "Magnet"], ["TNI_Magnet_10", "Magnet"], ["TNI_Magnet_11", "Magnet"], ["TNI_Magnet_12", "Magnet"], ["TNI_Magnet_13", "Magnet"], ["TNI_Magnet_3", "Magnet"], ["TNI_Magnet_4", "Magnet"], ["TNI_Magnet_6", "Magnet"], ["Abrar_Grapple_3", "Grapple"], ["ASM3_Grapple_1", "Grapple"], ["ASM3_Grapple_2", "Grapple"], ["ASM3_Grapple_3", "Grapple"], ["ASM3_Grapple_4", "Grapple"], ["Excel_Grapple_1", "Grapple"], ["Excel_Grapple_3", "Grapple"], ["Excel_Grapple_4", "Grapple"], ["Excel_Grapple_5", "Grapple"], ["L.M.T._Grapple_1", "Grapple"], ["L.M.T._Grapple_2", "Grapple"], ["R.K._Grapple_1", "Grapple"], ["R.K._Grapple_2", "Grapple"], ["R.K._Grapple_3", "Grapple"], ["TNI_Magnet_14", "Magnet"]], "dt": [["Azan-20", "Hired"], ["Azan-23", "Hired"], ["Azan-7434", "Hired"], ["Azan-68", "Hired"], ["Azan-24", "Hired"], ["LMT-43", "Hired"], ["LMT-44", "Hired"], ["LMT-28", "Hired"], ["E-1", "Hired"], ["E-3", "Hired"], ["E-4", "Hired"], ["E-6", "Hired"], ["E-7", "Hired"], ["E-8", "Hired"], ["E-10", "Hired"], ["NR-68", "Hired"], ["NR-41", "Hired"], ["NR-07", "Hired"], ["ABIR-45", "Hired"], ["ABIR-29", "Hired"], ["ABIR-55", "Hired"], ["Awsaf-4", "Hired"], ["P-33", "Hired"], ["P-37", "Hired"], ["P-73", "Hired"], ["P-75", "Hired"], ["P-90", "Hired"], ["E-2", "Hired"], ["NR-299", "Hired"], ["P-41", "Hired"], ["ABIR-56", "Hired"], ["LMT-57", "Hired"], ["Azan-32", "Hired"], ["Azan-08", "Hired"], ["Azan-7734", "Hired"], ["E-9", "Hired"]], "workMag": ["Segregation", "DT Loading - Storage to AB Bay", "DT Loading - Salvage Item", "Stockpile Dressing", "Gas Cutting", "Unloading", "Sales", "IF Slag Crushing", "Mixed Pile", "Dust Segregation"], "workGrp": ["DT Loading - Intermediate Item", "CPCL/Yard to Segregation Yard", "CPCL/Yard to AB Bay", "Segregation Yard to AB Bay", "Shear Output to AB Bay", "Salvage Item to Salvage Yard", "Intermediate Item Shifting", "IF Slag Crushing"], "own": [["BSRM_Grapple_1", "Material Handler"], ["BSRM_Grapple_2", "Material Handler"], ["BSRM_Grapple_3", "Material Handler"], ["BSRM_Grapple_4", "Material Handler"], ["BSRM_Grapple_5", "Material Handler"], ["BSRM_Bucket_1", "Magnet Excavator"], ["BSRM_Tractor_1", "Magnet Excavator"], ["BSRM_Backhoe Loader_1", ""]], "ownAct": ["Shear Feeding", "DT Loading - Storage to AB Bay", "DT Loading - CPCL to Seregation Point", "DT Loading - Salvage Item", "Segregation", "Heaping after DT Unloading", "Stockpile Dressing", "Yard Cleaning"], "shear": ["Shear-01", "Shear-02"], "route": ["CPCL/Yard to Segregation Yard", "CPCL/Yard to AB Bay", "Segregation Yard to AB Bay", "Shear Output to AB Bay", "Salvage Item to Salvage Yard", "Intermediate Item Shifting", "Sales work"]}}, "5eaf": {"label": "RM Yard DPR", "m": {"shift": ["A", "B", "C"], "shiftR": ["Day", "Night"], "je": ["JE-Imtij Alam", "JE-Md. Shirajul Islam", "JE-Jalal Uddin", "JE-Ahmad Ullah Kaiser", "JE-Saiduz Zaman", "JE-Ahsanul Kabir", "OP - Rahim", "OP - Jhantu", "OP - Saiful", "OP - Mustafa", "OP - Ariful", "OP - Ibrahim", "OP - Subrata"], "entry": ["Unavoidable Loss", "Breakdown", "Planned Maintenance", "Operational Loss", "Idle / No Work", "External Loss"], "loss": ["Hydraulic Leakage", "Engine Problem", "Electrical / Magnet Fault", "Tyre / Track Problem", "Boom / Arm Structural", "Swing / Slew Problem", "Fuel Waiting", "Operator Unavailable", "No DT / Vehicle", "No Material", "Shift Change / Meal", "Rain / Weather", "Power Failure", "Blade Change (Shear)", "Material Jam (Shear)", "PM / Service", "Others"], "fail": ["Mechanical", "Hydraulic", "Electrical", "Structural", "Operational", "External", "N/A"], "status": ["Open", "In Progress", "Waiting for Spares", "Closed"], "craneAct": ["Bucket Trailer Unloading", "Container Unloading"], "safety": ["Near Miss", "First Aid Case", "Minor Injury", "Major Injury (LTI)", "Fatality", "Property / Equipment Damage", "Fire Incident"], "dtOwn": ["Own", "Hired"], "crane": ["Azaan Crane-4 ", "Azaan Crane-2", "Azaan Crane-5", "Azaan Crane-6", "Azaan Crane-11", "Ayesha Crane-1"], "mg": [["RDS Magnet-1", "Magnet"], ["RDS Magnet-2", "Magnet"], ["RDS Magnet-3", "Magnet"], ["RDS Magnet-4", "Magnet"], ["N.Islam Magnet-2", "Magnet"], ["N.Islam Magnet-3", "Magnet"], ["N.Islam Magnet-4", "Magnet"], ["N.Islam Magnet-5", "Magnet"], ["N.Islam Magnet-7", "Magnet"], ["N.Islam Magnet-8", "Magnet"], ["N.Islam Magnet-9", "Magnet"], ["Marine Power Magnet-1", "Magnet"], ["Marine Power Magnet-3", "Magnet"], ["Marine Power Magnet-4", "Magnet"], ["Marine Power Magnet-5", "Magnet"], ["Sameul Magnet - 1", "Magnet"], ["Sameul Magnet - 3 ", "Magnet"], ["Sameul Magnet - 5 ", "Magnet"], ["Sameul Magnet - 6 ", "Magnet"], ["LSB Magnet - 1 ", "Magnet"], ["LSB Magnet - 3 ", "Magnet"], ["LSB Magnet - 7 ", "Magnet"], ["LSB Magnet - 8 ", "Magnet"], ["LSB Magnet - 6", "Magnet"], ["JS Magnet-2 ", "Magnet"], ["JS Magnet-6", "Magnet"], ["JS Magnet-4 ", "Magnet"], ["JS Magnet-5", "Magnet"], ["Total Magnet-2 ", "Magnet"], ["Total Magnet-3", "Magnet"], ["Azaan Magnet - 1 ", "Magnet"], ["Azaan Magnet - 2", "Magnet"], ["Azaan Magnet - 3 ", "Magnet"], ["Azaan Magnet - 4 ", "Magnet"], ["ASM3 Grapple-1", "Grapple"], ["ASM3 Grapple-3", "Grapple"], ["Siam Grapple-1", "Grapple"], ["Siam Grapple-2", "Grapple"], ["Siam Grapple-3", "Grapple"], ["Siam Grapple-4", "Grapple"], ["RK Grapple-1", "Grapple"], ["RK Grapple-2", "Grapple"], ["RK Grapple-3", "Grapple"]], "dt": [["DT-13-2703", "Hired"], ["DT-15-3152", "Hired"], ["DT-11-3302", "Hired"], ["DT-13-8009", "Hired"], ["DT-15-7787", "Hired"], ["DT-15-2459", "Hired"], ["DT-17-0180", "Hired"], ["DT-11-1324", "Hired"], ["DT-20-8838", "Hired"], ["DT-20-0035", "Hired"], ["DT-11-5806", "Hired"], ["DT-13-5158", "Hired"], ["DT-17-1080", "Hired"], ["DT-11-7731", "Hired"], ["DT-11-7729", "Hired"], ["DT-11-5631", "Hired"], ["DT-15-2843", "Hired"], ["DT-11-0981", "Hired"], ["DT- 22-8888", "Hired"], ["DT-11-3804 ", "Hired"], ["DT-11-9821", "Hired"], ["DT-15-0432", "Hired"], ["DT-15-8498", "Hired"], ["DT-11-1147", "Hired"], ["DT-11-0455", "Hired"]], "workMag": ["Segregation", "DT Loading - Storage to AB Bay", "DT Loading - Salvage Item", "Stockpile Dressing", "Dust segregation Purpose", "Cutting", " Segregation points cleaning", "SALES", "Unloading"], "workGrp": ["Segregation", "DT Loading - Storage to AB Bay", "DT Loading - Salvage Item", "Stockpile Dressing", "Dust segregation Purpose", "Cutting", " Segregation points cleaning", "SALES"], "own": [["Sennebogen-01", "Material Handler"], ["Sennebogen-02", "Material Handler"], ["Sennebogen-03", "Material Handler"], ["Sennebogen-04", "Material Handler"]], "ownAct": ["Shear Feeding", "DT Loading - Storage to AB Bay", "DT Loading - Salvage Item", "Segregation", "Heaping after DT Unloading", "Stockpile Dressing", "Yard Cleaning"], "shear": ["Shear-01", "Shear-02"], "route": ["CPCL/Yard to Segregation Yard", "CPCL/Yard to AB Bay", "Segregation Yard to AB Bay", "Shear Output to AB Bay", "Salvage Item to Salvage Yard", "Intermediate Item Shifting", " Segregation points cleaning", "By product removing from segregation", "Cutting point activity", "Sales ", "Yard cleaning"]}}, "0eb4": {"label": "RM Yard Performance Report", "m": {"shift": ["A", "B", "C"], "shiftR": ["Day", "Night"], "je": ["JE-Imtij Alam", "JE-Md. Shirajul Islam", "JE-Jalal Uddin", "JE-Ahmad Ullah Kaiser", "JE-Saiduz Zaman", "JE-Ahsanul Kabir", "OP - Rahim", "OP - Jhantu", "OP - Saiful", "OP - Mustafa", "OP - Ariful", "OP - Ibrahim", "OP - Subrata"], "entry": ["Unavoidable Loss", "Breakdown", "Planned Maintenance", "Operational Loss", "Idle / No Work", "External Loss"], "loss": ["Hydraulic Leakage", "Engine Problem", "Electrical / Magnet Fault", "Tyre / Track Problem", "Boom / Arm Structural", "Swing / Slew Problem", "Fuel Waiting", "Operator Unavailable", "No DT / Vehicle", "No Material", "Shift Change / Meal", "Rain / Weather", "Power Failure", "Blade Change (Shear)", "Material Jam (Shear)", "PM / Service", "Others"], "fail": ["Mechanical", "Hydraulic", "Electrical", "Structural", "Operational", "External", "N/A"], "status": ["Open", "In Progress", "Waiting for Spares", "Closed"], "craneAct": ["Bucket Trailer Unloading", "Container Unloading"], "safety": ["Near Miss", "First Aid Case", "Minor Injury", "Major Injury (LTI)", "Fatality", "Property / Equipment Damage", "Fire Incident"], "dtOwn": ["Own", "Hired"], "crane": ["CR # 09", "CR # 12"], "mg": [["JTM-01", "Magnet"], ["JTM-02", "Magnet"], ["JTM-03", "Magnet"], ["JTM-04", "Magnet"], ["JTM-05", "Magnet"], ["JTM-06", "Magnet"], ["NR-1", "Magnet"], ["NR-2", "Magnet"], ["NR-3", "Magnet"], ["NR-5", "Magnet"], ["NR-6", "Magnet"], ["Ponthi Shah-1", "Magnet"], ["Ponthi Shah-2", "Magnet"], ["Ponthi Shah-3", "Magnet"], ["Ponthi Shah-4", "Magnet"], ["Ponthi Shah-5", "Magnet"], ["SN Trade-1", "Magnet"], ["SN Trade-2", "Magnet"], ["SN Trade-3", "Magnet"], ["SN Trade-4", "Magnet"], ["SN Trade-5", "Magnet"], ["SN Trade-6", "Magnet"], ["Gawsia-1", "Magnet"], ["Gawsia-2", "Magnet"], ["Gawsia-3", "Magnet"], ["Gawsia-4", "Magnet"], ["Gawsia-5", "Magnet"], ["Gawsia-6", "Magnet"], ["Siam-1", "Grapple"], ["Siam-2", "Grapple"], ["Siam-3", "Grapple"], ["Siam-4", "Grapple"], ["Siam-5", "Grapple"], ["Siam-6", "Grapple"]], "dt": [["RIL-DT-26-7373", "Own"], ["RIL-DT-26-7374", "Own"], ["RIL-DT-26-7524", "Own"], ["RIL-DT-26-7568", "Own"], ["RIL-DT-26-7659", "Own"], ["RIL-DT-26-7661", "Own"], ["RIL-DT-26-7569", "Own"]], "workMag": ["Segregation", "DT Loading - (BISCO, SMW)", "DT Loading - Salvage Item", "Stockpile Dressing", "Gas cutting point support", "Scrap receiving (Full vehicle)", "Scrap receiving (Partial vehicle)", "Party delivery", "Mix pile segregation", "DT Loading (odd item remove)"], "workGrp": ["Scrap accumulation at charging point", "DT Loading - (BISCO, SMW)", "Scrap receiving (Full vehicle)", "Scrap receiving (Partial vehicle)", "DT Laoding (for shifting)", "DT Laoding (odd item remove)", "Space creation", "Party delivery"], "own": [["Sennebogen - 01", "Grapple Excavator"], ["Sennebogen - 02", "Grapple Excavator"]], "ownAct": ["Shear Feeding", "DT Loading - (BISCO, SMW)", "Heaping after DT Unloading", "Stockpile Dressing", "Yard Cleaning/space creation", "DT Loading (odd item remove)", "Scrap accumulation at charging point"], "shear": ["Shear-01", "Shear-02"], "route": ["Scrap mother pile to Segregation point", "Segregation point to gas cutting point", "Scrap mother pile to gas cutting point", "Segregation point to charging point", "Intermediate Item Shifting"]}}};
+const YK = Object.keys(YARDS);
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let mem = {}, okStore = true;
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v == null ? (mem[k] ?? d) : JSON.parse(v); }catch(e){ okStore = false; return mem[k] ?? d; } },
+  set(k, v){ mem[k] = v; try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ okStore = false; $('#warn').style.display = 'block'; } }
+};
+try{ localStorage.setItem('rmy_t','1'); localStorage.removeItem('rmy_t'); }catch(e){ okStore = false; $('#warn').style.display = 'block'; }
+
+const yard = () => YARDS[set.yard] ? set.yard : YK[0];
+const lists = () => Object.assign({}, YARDS[yard()].m, (store.get('rmy_lists', {})[yard()]) || {});
+const ids = arr => arr.map(x => Array.isArray(x) ? x[0] : x);
+const typeOf = (arr, id) => (arr.find(x => x[0] === id) || [])[1] || '';
+const ownTypes = () => [...new Set(['Material Handler','Magnet Excavator', ...lists().own.map(x => x[1]).filter(Boolean)])];
+
+// Field: [Excel column, label, type, required]
+const D = ['A','Date','date',1];
+const LOGS = [
+ {k:'crane', n:'Crane Log', s:'Hired crane unloading', key:'ABC', f:[D,['B','Shift','sel:shiftR',1],['C','Crane ID','sel:crane',1],['E','Activity','sel:craneAct',1],['F','Duty Hr','num',1],['G','Loss Hr (breakdown / unavailable)','num'],['H','Nos unloaded','num'],['I','Qty unloaded (MT)','num'],['O','Loss reason','text'],['P','Remarks','text']]},
+ {k:'mg', n:'Magnet-Grapple Log', s:'Rental magnet / grapple', key:'ABCE', f:[D,['B','Shift','sel:shiftR',1],['C','Equipment ID','sel:mg',1],['E','Work type','work',1],['F','Duty Hr','num',1],['G','Loss Hr (breakdown / unavailable)','num'],['H','No. of DT trips','num'],['I','Handling qty (MT)','num',1],['O','Loss reason','text'],['P','Fuel issued (L), on refill','num'],['Q','Remarks','text']]},
+ {k:'dt', n:'DT Shifting Log', s:'Internal dump truck trips', key:'ABCE', f:[D,['B','Shift','sel:shiftR',1],['C','DT No.','sel:dt',1],['E','Shifting route','sel:route',1],['F','Duty Hr','num',1],['G','Loss Hr (breakdown / unavailable)','num'],['H','No. of trips','num',1],['I','Qty shifted (MT)','num'],['M','Loss reason','text'],['N','Fuel issued (L), on refill','num'],['O','Remarks','text']]},
+ {k:'own', n:'Own Eqp Log', s:'Material handler / magnet excavator', key:'ABCE', f:[D,['B','Shift','sel:shift',1],['C','Equipment ID','sel:own',1],['E','Activity assigned','sel:ownAct',1],['G','Duty Hr','num',1],['H','Qty handled (MT)','num'],['I','Fuel issued (L), on refill','num'],['J','Operator','text'],['K','Remarks','text']]},
+ {k:'shear', n:'Shear Log', s:'Segregation input to HMS', key:'ABC', f:[D,['B','Shift','sel:shift',1],['C','Shear machine','sel:shear',1],['D','Segregation input (MT)','num',1],['E','Salvage outgoing (MT)','num'],['F','Direct to AB Bay (MT)','num'],['H','By-product (MT)','num'],['J','Off-quality HMS / re-shear (MT)','num'],['K','Remarks','text']]},
+ {k:'lossOwn', n:'Loss-Own Eqp', s:'Own equipment stoppages', key:'ABCI', f:[D,['B','Shift','sel:shift',1],['C','Equipment name','sel:own',1],['D','Equipment type','sel:ownT',1],['E','Junior engineer','sel:je'],['F','Entry type','sel:entry',1],['G','Loss type','sel:loss',1],['H','Description','text'],['I','From','time',1],['J','To','time',1],['L','Failure type','sel:fail'],['M','Status','sel:status'],['N','Corrective action taken','text']]},
+ {k:'lossShear', n:'Loss-Shear', s:'Shear stoppages', key:'ABCH', f:[D,['B','Shift','sel:shift',1],['C','Shear machine','sel:shear',1],['D','Junior engineer','sel:je'],['E','Entry type','sel:entry',1],['F','Loss type','sel:loss',1],['G','Description','text'],['H','From','time',1],['I','To','time',1],['K','Failure type','sel:fail'],['L','Status','sel:status'],['M','Corrective action taken','text']]},
+ {k:'daily', n:'Daily Log', s:'DT receipt, IGP time, gas cutting', key:'A', f:[D,['B','DT received (Nos)','num'],['C','DT received (MT)','num'],['D','Avg IGP to 1st Wt - bucket trailer (min)','num'],['E','Avg IGP to 1st Wt - container (min)','num'],['F','Avg IGP to 1st Wt - DT (min)','num'],['G','Gas cutting qty (MT)','num'],['H','Oxygen consumed (m3)','num'],['I','LPG consumed (kg)','num'],['J','Remarks','text']]},
+ {k:'maint', n:'Own Eqp Maintenance', s:'Lubes, spares, repair cost', key:'AB', f:[D,['B','Equipment ID','sel:own',1],['D','Grease - all type (kg)','num'],['E','Gear oil (L)','num'],['F','Hydraulic oil (L)','num'],['G','Engine oil (L)','num'],['H','Other consumables (BDT)','num'],['I','Repair cost (BDT)','num'],['J','Other corrective maint. cost (BDT)','num'],['K','Remarks','text']]},
+ {k:'shcons', n:'Shear Consumption', s:'Power, oil, blade', key:'AB', f:[D,['B','Shear machine','sel:shear',1],['C','Power consumed (kWh)','num'],['D','Lubricating oil (L)','num'],['E','Hydraulic oil (L)','num'],['F','Blade cost (BDT)','num'],['G','Pivoting conveyor cost (BDT)','num'],['H','Other maintenance cost (BDT)','num'],['I','Remarks','text']]},
+ {k:'safety', n:'Safety Log', s:'Incidents and near misses', key:'', f:[D,['B','Shift','sel:shift',1],['C','Location','text'],['D','Incident category','sel:safety',1],['E','Person / equipment involved','text'],['F','Description','text',1],['G','Immediate action','text'],['H','Root cause','text'],['I','Status','sel:status'],['J','Reported by','text']]}
+];
+const LG = Object.fromEntries(LOGS.map(l => [l.k, l]));
+const colN = c => c.charCodeAt(0) - 64;
+const blocksOf = l => { const cs = l.f.map(x => x[0]).sort((a,b) => colN(a)-colN(b)); const out = []; for(const c of cs){ const b = out[out.length-1]; if(b && colN(c) === colN(b[b.length-1]) + 1) b.push(c); else out.push([c]); } return out; };
+
+const today = () => { const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+let recs = store.get('rmy_recs', []), inbox = store.get('rmy_inbox', []), set = store.get('rmy_set', {});
+{ const o = store.get('rmy_lists', {}); if(o && Object.keys(o).some(k => !YARDS[k])){ store.set('rmy_lists', {}); } }
+const saveRecs = () => { store.set('rmy_recs', recs); head(); };
+function head(){ $('#unsent').textContent = recs.filter(r => !r.sent).length; $('#who').textContent = YARDS[yard()].label + ' · ' + (set.name || 'set your name in Settings'); }
+
+// ---------- views ----------
+function show(v){ document.querySelectorAll('main>section').forEach(s => s.hidden = s.id !== 'v-'+v); document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); ({mine:renderMine, send:renderSend, cons:renderCons, set:renderSet})[v]?.(); scrollTo(0,0); }
+$('#nav').addEventListener('click', e => { const b = e.target.closest('button'); if(b) show(b.dataset.v); });
+
+$('#logBtns').innerHTML = LOGS.map(l => `<button data-k="${l.k}">${esc(l.n)}<small>${esc(l.s)}</small></button>`).join('');
+$('#logBtns').addEventListener('click', e => { const b = e.target.closest('button'); if(b) openForm(b.dataset.k); });
+$('#back').addEventListener('click', () => { $('#formBox').hidden = true; $('#pick').hidden = false; });
+
+let cur = null, editId = null, dupOk = false;
+function opts(arr, v, blank=true){ return (blank ? '<option value="">Select</option>' : '') + arr.map(x => `<option${x===v?' selected':''} value="${esc(x)}">${esc(String(x).trim())}</option>`).join(''); }
+function listFor(t, vals){ const L = lists(); const n = t.slice(4);
+  if(n === 'mg' || n === 'own' || n === 'dt') return ids(L[n]); if(n === 'ownT') return ownTypes(); return L[n] || []; }
+function workList(vals){ const L = lists(); return typeOf(L.mg, vals.C) === 'Grapple' ? L.workGrp : (vals.C ? L.workMag : [...L.workMag, ...L.workGrp]); }
+
+function openForm(k, rec){
+  cur = LG[k]; editId = rec ? rec.id : null; dupOk = false;
+  const last = set.last || {}; const v = rec ? {...rec.v} : {A: last.A || today(), B: (cur.f[1][2]==='sel:shiftR' ? last.BR : last.B) || ''};
+  if(cur.k === 'daily' || cur.k === 'maint' || cur.k === 'shcons') delete v.B && (cur.k !== 'daily') ;
+  $('#fTitle').textContent = (rec ? 'Edit - ' : '') + cur.n;
+  $('#f').innerHTML = cur.f.map(([c,lab,t,req]) => {
+    const val = v[c] ?? ''; const L = `<span>${esc(lab)}${req?' <em>*</em>':''}</span>`;
+    if(t === 'date') return `<label>${L}<input type="date" name="${c}" value="${esc(val)}"></label>`;
+    if(t === 'time') return `<label>${L}<input type="time" name="${c}" value="${esc(val)}"></label>`;
+    if(t === 'num') return `<label>${L}<input type="number" inputmode="decimal" step="any" min="0" name="${c}" value="${esc(val)}"></label>`;
+    if(t === 'text') return `<label>${L}<input name="${c}" value="${esc(val)}" maxlength="250"></label>`;
+    if(t === 'work') return `<label>${L}<select name="${c}">${opts(workList(v), val)}</select></label>`;
+    return `<label>${L}<select name="${c}">${opts(listFor(t), val)}</select></label>`;
+  }).join('') + `<div class="calc" id="calc" hidden></div><div class="msg" id="fMsg"></div><div class="row"><button class="pri" type="submit">${rec?'Save changes':'Save entry'}</button>${rec?'':'<button type="button" id="saveNext">Save & copy</button>'}</div>`;
+  $('#pick').hidden = true; $('#formBox').hidden = false; calc(); scrollTo(0,0);
+}
+const vals = () => { const o = {}; new FormData($('#f')).forEach((x,k) => { x = String(x).trim(); if(x !== '') o[k] = x; }); return o; };
+function calc(){
+  const v = vals(), c = $('#calc'), n = k => parseFloat(v[k]) || 0; let h = '';
+  if(cur.k === 'shear'){ const g = n('D')-n('E')-n('F'), i = g-n('H'); h = `Shear input = <b>${g.toFixed(2)}</b> MT &nbsp; Processed HMS = <b>${i.toFixed(2)}</b> MT`; }
+  if(cur.k === 'lossOwn' || cur.k === 'lossShear'){ const [a,b] = cur.k==='lossOwn' ? ['I','J'] : ['H','I']; if(v[a] && v[b]){ const m = t => +t.slice(0,2)*60 + +t.slice(3,5); h = `Duration = <b>${(m(v[b]) - m(v[a]) + 1440) % 1440}</b> min`; } }
+  if(cur.k === 'mg' && v.C) h = `Type: <b>${esc(typeOf(lists().mg, v.C) || '-')}</b>`;
+  if(cur.k === 'dt'){ if(v.C) h = `Ownership: <b>${esc(typeOf(lists().dt, v.C) || 'not in DT master')}</b>`;
+    if(v.F && v.H) h += (h ? ' &nbsp; ' : '') + `Trips per duty hr = <b>${(n('H')/n('F')).toFixed(2)}</b>` + (v.I ? ` &nbsp; MT per trip = <b>${(n('I')/n('H')).toFixed(2)}</b>` : ''); }
+  c.hidden = !h; c.innerHTML = h;
+}
+$('#f').addEventListener('input', calc);
+$('#f').addEventListener('change', e => {
+  dupOk = false; const v = vals();
+  if(cur.k === 'mg' && e.target.name === 'C'){ $('#f [name=E]').innerHTML = opts(workList(v), ''); }
+  if(cur.k === 'lossOwn' && e.target.name === 'C'){ const t = typeOf(lists().own, v.C); if(t) $('#f [name=D]').value = t; }
+  calc();
+});
+function check(v){
+  const miss = cur.f.filter(x => x[3] && !v[x[0]]).map(x => x[1]);
+  if(miss.length) return 'Fill in: ' + miss.join(', ');
+  if(v.A > today()) return 'Date is in the future.';
+  const n = k => parseFloat(v[k]) || 0;
+  if(cur.k === 'shear' && n('D')-n('E')-n('F')-n('H') < 0) return 'Salvage + direct + by-product is more than segregation input. Check the figures.';
+  if(['crane','mg','dt'].includes(cur.k) && n('G') > n('F')) return 'Loss Hr cannot be more than Duty Hr.';
+  if(cur.k === 'crane' && !v.H && !v.I) return 'Enter Nos unloaded or Qty (MT).';
+  if(cur.key && !dupOk){ const ks = cur.key.split(''); const d = recs.find(r => r.log === cur.k && r.id !== editId && ks.every(c => (r.v[c]||'') === (v[c]||'')));
+    if(d){ dupOk = true; return 'A similar entry already exists for this date / shift / equipment. Tap Save again to keep both.'; } }
+  return '';
+}
+function save(next){
+  const v = vals(), m = $('#fMsg'), err = check(v);
+  if(err){ m.className = 'msg bad'; m.textContent = err; return; }
+  const ts = new Date().toISOString();
+  if(editId){ const r = recs.find(r => r.id === editId); r.v = v; r.ts = ts; r.sent = false; }
+  else recs.push({id: uid(), log: cur.k, v, by: set.name || '', ts, sent: false});
+  set.last = Object.assign(set.last || {}, {A: v.A}, v.B ? (cur.f[1][2]==='sel:shiftR' ? {BR: v.B} : {B: v.B}) : {}); store.set('rmy_set', set);
+  saveRecs();
+  if(editId){ show('mine'); $('#formBox').hidden = true; $('#pick').hidden = false; return; }
+  if(next){ const keep = {A:v.A, B:v.B}; openForm(cur.k, {v: keep}); editId = null; $('#fTitle').textContent = cur.n; }
+  else openForm(cur.k);
+  const mm = $('#fMsg'); mm.className = 'msg ok'; mm.textContent = 'Saved. ' + recs.filter(r => !r.sent).length + ' entries waiting to be sent.';
+}
+$('#f').addEventListener('submit', e => { e.preventDefault(); save(false); });
+$('#f').addEventListener('click', e => { if(e.target.id === 'saveNext') save(true); });
+
+// ---------- my entries ----------
+$('#mineLog').innerHTML = '<option value="">All logs</option>' + LOGS.map(l => `<option value="${l.k}">${esc(l.n)}</option>`).join('');
+['#mineLog','#mineSent'].forEach(s => $(s).addEventListener('change', renderMine));
+const brief = r => { const l = LG[r.log]; return l.f.slice(1,5).map(x => r.v[x[0]]).filter(Boolean).map(s => String(s).trim()).join(' · '); };
+function renderMine(){
+  const lg = $('#mineLog').value, all = $('#mineSent').value === 'a';
+  const rs = recs.filter(r => (!lg || r.log === lg) && (all || !r.sent)).sort((a,b) => (b.v.A||'').localeCompare(a.v.A||'') || b.ts.localeCompare(a.ts));
+  $('#mineList').innerHTML = rs.length ? rs.map(r => `<div class="it"><b>${esc(LG[r.log].n)} <span class="tag${r.sent?' s':''}">${r.sent?'sent':'not sent'}</span></b><div class="acts"><button data-e="${r.id}">Edit</button><button data-d="${r.id}">Delete</button></div><span class="mut">${esc(r.v.A)} · ${esc(brief(r))}</span></div>`).join('') : '<p class="mut">No entries here.</p>';
+}
+$('#mineList').addEventListener('click', e => {
+  const b = e.target.closest('button'); if(!b) return;
+  if(b.dataset.e){ const r = recs.find(r => r.id === b.dataset.e); show('entry'); openForm(r.log, r); }
+  if(b.dataset.d){ if(b.dataset.sure){ recs = recs.filter(r => r.id !== b.dataset.d); saveRecs(); renderMine(); } else { b.dataset.sure = 1; b.textContent = 'Sure?'; } }
+});
+
+// ---------- send ----------
+const b64 = u8 => { let s = ''; for(let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i+32768)); return btoa(s); };
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function pack(pfx, obj){ const s = JSON.stringify(obj);
+  if(window.CompressionStream){ const buf = await new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer(); return pfx + 'Z:' + b64(new Uint8Array(buf)); }
+  return pfx + ':' + b64(new TextEncoder().encode(s)); }
+async function unpack(txt){ txt = txt.trim(); if(txt.startsWith('{')) return JSON.parse(txt);
+  const m = txt.match(/(RMY(?:ARD|LIST)1)(Z?):([A-Za-z0-9+/=\s]+)/); if(!m) throw new Error('not recognised');
+  const u8 = unb64(m[3].replace(/\s/g,''));
+  if(m[2]){ const s = await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).text(); return JSON.parse(s); }
+  return JSON.parse(new TextDecoder().decode(u8)); }
+const toSend = () => recs.filter(r => $('#inclSent').checked || !r.sent);
+const payload = rs => ({app:'rmyard', ver:2, yard: yard(), from: set.name || '', at: new Date().toISOString(), recs: rs.map(({id,log,v,by,ts}) => ({id,log,v,by,ts}))});
+const fname = () => 'RMYard_' + (set.name || 'entries').replace(/[^\w-]+/g,'_') + '_' + new Date().toISOString().slice(0,16).replace(/[-:T]/g,'') + '.json';
+let dl = null;
+if(window.claude?.use) claude.use('downloads').then(d => { dl = d; renderSend(); }).catch(() => {});
+const inFrame = (() => { try{ return window.self !== window.top; }catch(e){ return true; } })();
+function renderSend(){
+  const rs = toSend(), by = {}; rs.forEach(r => by[r.log] = (by[r.log]||0) + 1);
+  $('#sendSum').innerHTML = rs.length ? `<b>${rs.length}</b> entries ready: ` + Object.entries(by).map(([k,n]) => `${esc(LG[k].n)} ${n}`).join(', ') : 'Nothing waiting. All entries are sent.';
+  const f = new File(['x'], 'a.json', {type:'application/json'});
+  $('#bShare').hidden = !(navigator.canShare && navigator.canShare({files:[f]})) || inFrame;
+  $('#bSave').hidden = !(dl || !inFrame);
+}
+$('#inclSent').addEventListener('change', renderSend);
+function sent(rs, how){ rs.forEach(r => r.sent = true); saveRecs(); renderSend(); const m = $('#sendMsg'); m.className = 'msg ok'; m.textContent = rs.length + ' entries ' + how + ' and marked as sent. Use "Include entries already sent" if you need to send again.'; }
+function sendErr(t){ const m = $('#sendMsg'); m.className = 'msg bad'; m.textContent = t; }
+$('#bShare').addEventListener('click', async () => { const rs = toSend(); if(!rs.length) return sendErr('Nothing to send.');
+  const file = new File([JSON.stringify(payload(rs))], fname(), {type:'application/json'});
+  try{ await navigator.share({files:[file], title:'RM Yard entries', text:`${rs.length} RM yard entries from ${set.name||''}`}); sent(rs, 'shared'); }catch(e){ if(e.name !== 'AbortError') sendErr('Sharing failed. Try "Save file" or "Copy as text".'); } });
+$('#bSave').addEventListener('click', async () => { const rs = toSend(); if(!rs.length) return sendErr('Nothing to send.'); const data = JSON.stringify(payload(rs));
+  try{ if(dl) await dl.save({filename: fname(), data}); else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], {type:'application/json'})); a.download = fname(); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+    sent(rs, 'saved to a file (now attach it in WhatsApp / email)'); }catch(e){ sendErr('The file was not saved. Try "Copy as text".'); } });
+$('#bCopy').addEventListener('click', async () => { const rs = toSend(); if(!rs.length) return sendErr('Nothing to send.');
+  try{ await navigator.clipboard.writeText(await pack('RMYARD1', payload(rs))); sent(rs, 'copied - paste into the WhatsApp chat now'); }catch(e){ sendErr('Copy was blocked by the browser.'); } });
+
+// ---------- consolidate ----------
+let cLog = null;
+const saveInbox = () => store.set('rmy_inbox', inbox);
+function merge(p){
+  if(!p || p.app !== 'rmyard' || !Array.isArray(p.recs)) throw new Error('not an RM Yard file');
+  let add = 0, upd = 0, same = 0;
+  for(const r of p.recs){ if(!LG[r.log]) continue; const ex = inbox.find(x => x.id === r.id);
+    if(!ex){ inbox.push({...r, by: r.by || p.from || '', done: false}); add++; }
+    else if(r.ts > ex.ts){ Object.assign(ex, {v: r.v, ts: r.ts, chg: ex.done, done: false}); upd++; } else same++; }
+  saveInbox(); const wy = p.yard && p.yard !== yard() ? ` WARNING: sent for ${YARDS[p.yard]?.label || p.yard}, but this phone is set to ${YARDS[yard()].label}.` : '';
+  return `${p.from || 'Unnamed'}: ${add} new, ${upd} updated, ${same} already had.${wy}`;
+}
+async function imp(texts){ const m = $('#impMsg'), out = [];
+  for(const t of texts){ try{ out.push(merge(await unpack(t))); }catch(e){ out.push('One item could not be read (' + e.message + ').'); } }
+  m.className = 'msg ok'; m.textContent = out.join(' '); renderCons(); }
+$('#impFile').addEventListener('change', async e => { const ts = await Promise.all([...e.target.files].map(f => f.text())); e.target.value = ''; imp(ts); });
+$('#bImp').addEventListener('click', () => { const t = $('#impText').value; const parts = t.match(/RMYARD1Z?:[A-Za-z0-9+/=\s]+/g) || (t.trim().startsWith('{') ? [t] : []);
+  if(!parts.length){ const m = $('#impMsg'); m.className = 'msg bad'; m.textContent = 'No RM Yard text found in what you pasted.'; return; }
+  $('#impText').value = ''; imp(parts); });
+const sortRecs = rs => rs.sort((a,b) => (a.v.A||'').localeCompare(b.v.A||'') || (a.v.B||'').localeCompare(b.v.B||'') || (a.v.C||'').localeCompare(b.v.C||'') || a.ts.localeCompare(b.ts));
+function renderCons(){
+  $('#consSum').innerHTML = LOGS.map(l => { const p = inbox.filter(r => r.log === l.k && !r.done).length, t = inbox.filter(r => r.log === l.k).length;
+    return `<button data-k="${l.k}" class="${cLog===l.k?'on':''}">${esc(l.n)}<small>${p} to transfer · ${t} total</small></button>`; }).join('');
+  $('#consBox').hidden = !cLog; if(!cLog) return;
+  const l = LG[cLog], rs = sortRecs(inbox.filter(r => r.log === cLog && ($('#showDone').checked || !r.done)));
+  const cols = l.f.map(x => x[0]).sort((a,b) => colN(a)-colN(b));
+  $('#consTab').innerHTML = `<tr><th>From</th>${cols.map(c => `<th>${c}: ${esc(l.f.find(x => x[0]===c)[1])}</th>`).join('')}</tr>` +
+    (rs.map(r => `<tr class="${r.chg?'chg':''}"><td>${esc(r.by)}${r.done?' ✓':''}</td>${cols.map(c => `<td class="${l.f.find(x=>x[0]===c)[2]==='num'?'n':''}">${esc(String(r.v[c]??'').trim())}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length+1}">Nothing to transfer.</td></tr>`);
+  const bl = blocksOf(l);
+  $('#howPaste').innerHTML = `${rs.length} rows. In Excel open <b>${esc(l.n)}</b>, find the first empty row (say row 37). ` + (bl.length > 1 ? `Copy each block and paste it on that <b>same row</b>, in the column shown. Auto (formula) columns are skipped, so their formulas stay.` : `Click column A on that row and paste.`) + (rs.some(r => r.chg) ? ' <b>Pink rows were changed after an earlier transfer</b>: fix that row in Excel instead of pasting it twice.' : '');
+  $('#blocks').innerHTML = bl.map((b,i) => `<button data-b="${i}">Copy block ${i+1}: columns ${b[0]}${b.length>1?'–'+b[b.length-1]:''} &rarr; paste at column ${b[0]}</button>`).join('');
+  $('#consMsg').className = 'msg';
+}
+$('#consSum').addEventListener('click', e => { const b = e.target.closest('button'); if(b){ cLog = b.dataset.k; renderCons(); $('#consBox').scrollIntoView({behavior:'smooth'}); } });
+$('#showDone').addEventListener('change', renderCons);
+const cell = (t, x) => { x = String(x ?? '').replace(/[\t\r\n]+/g,' ').trim(); return x; };
+$('#blocks').addEventListener('click', async e => { const b = e.target.closest('button'); if(!b) return; const l = LG[cLog], blk = blocksOf(l)[+b.dataset.b];
+  const rs = sortRecs(inbox.filter(r => r.log === cLog && ($('#showDone').checked || !r.done)));
+  const tsv = rs.map(r => blk.map(c => cell(l.f.find(x => x[0]===c)[2], r.v[c])).join('\t')).join('\n');
+  const m = $('#consMsg');
+  try{ await navigator.clipboard.writeText(tsv); m.className = 'msg ok'; m.textContent = `Block ${+b.dataset.b+1} copied (${rs.length} rows). Paste it at column ${blk[0]}.`; b.textContent = '✓ ' + b.textContent.replace(/^✓ /,''); }
+  catch(err){ m.className = 'msg bad'; m.textContent = 'Copy was blocked by the browser.'; } });
+$('#bDone').addEventListener('click', () => { const rs = inbox.filter(r => r.log === cLog && !r.done); rs.forEach(r => { r.done = true; r.chg = false; }); saveInbox(); renderCons(); const m = $('#consMsg'); m.className = 'msg ok'; m.textContent = rs.length + ' rows marked as transferred.'; });
+
+// ---------- settings ----------
+const LN = {crane:'Crane IDs', mg:'Magnet / grapple (ID | Type)', workMag:'Magnet work types', workGrp:'Grapple work types', dt:'DT master (DT No. | Ownership)', dtOwn:'DT ownership', route:'DT shifting routes', own:'Own equipment (ID | Type)', ownAct:'Own equipment activities', shear:'Shear machines', shift:'Shifts (own / shear)', shiftR:'Shifts (rental)', craneAct:'Crane activities', je:'Junior engineers', entry:'Entry types', loss:'Loss types', fail:'Failure types', status:'Status', safety:'Safety categories'};
+function renderSet(){ $('#sYard').innerHTML = YK.map(k => `<option value="${k}"${k===yard()?' selected':''}>${esc(YARDS[k].label)}</option>`).join(''); $('#sName').value = set.name || ''; if(!$('#lName').options.length) $('#lName').innerHTML = Object.entries(LN).map(([k,n]) => `<option value="${k}">${esc(n)}</option>`).join(''); showList(); }
+function showList(){ const k = $('#lName').value, v = lists()[k] || []; $('#lText').value = v.map(x => Array.isArray(x) ? x.join(' | ') : x).join('\n'); }
+$('#lName').addEventListener('change', showList);
+$('#sYard').addEventListener('change', e => { set.yard = e.target.value; store.set('rmy_set', set); head(); showList(); setMsg('Lists switched to ' + YARDS[yard()].label + '.'); });
+$('#sName').addEventListener('change', e => { set.name = e.target.value.trim(); store.set('rmy_set', set); head(); });
+const setMsg = (t, ok=true) => { const m = $('#setMsg'); m.className = 'msg ' + (ok?'ok':'bad'); m.textContent = t; };
+$('#lSave').addEventListener('click', () => { const k = $('#lName').value, pair = k === 'mg' || k === 'own' || k === 'dt';
+  const items = $('#lText').value.split('\n').filter(s => s.trim()).map(s => pair ? (p => [p[0], (p[1]||'').trim()])(s.split('|')).map((x,i) => i ? x : x.replace(/\s+$/,'')) : s.replace(/\s+$/,''));
+  const o = store.get('rmy_lists', {}); (o[yard()] = o[yard()] || {})[k] = items; store.set('rmy_lists', o); setMsg('List saved (' + items.length + ' items).'); });
+$('#lReset').addEventListener('click', () => { const o = store.get('rmy_lists', {}); if(o[yard()]) delete o[yard()][$('#lName').value]; store.set('rmy_lists', o); showList(); setMsg('Original list restored.'); });
+$('#lShare').addEventListener('click', async () => { try{ await navigator.clipboard.writeText(await pack('RMYLIST1', {app:'rmylists', ver:2, yard: yard(), lists: store.get('rmy_lists', {})[yard()] || {}})); setMsg('Lists copied. Paste them into the team WhatsApp group; each person pastes them in Settings.'); }catch(e){ setMsg('Copy was blocked by the browser.', false); } });
+$('#lImp').addEventListener('click', async () => { try{ const p = await unpack($('#lImpText').value); if(p.app !== 'rmylists') throw 0; const y = YARDS[p.yard] ? p.yard : yard(); const o = store.get('rmy_lists', {}); o[y] = p.lists || {}; store.set('rmy_lists', o); set.yard = y; store.set('rmy_set', set); $('#lImpText').value = ''; renderSet(); head(); setMsg('Lists loaded for ' + YARDS[y].label + '.'); }catch(e){ setMsg('That text is not an RM Yard lists text.', false); } });
+
+head(); renderSend();
+}
+</script>
+</body>
+</html>
